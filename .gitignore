@@ -4,3 +4,4 @@ __pycache__/
 *.py[cod]
 /network.log
 /report.html
+/runs/

@@ -1,7 +1,7 @@
 from html import escape
 
 
-def write_report(path, target, samples, loss_rate, average_text):
+def write_report(path, target, samples, loss_rate, average_text, assessment=""):
     scale_ms = max(
         [1] + [s["rtt_ms"] for s in samples if s["status"] == "Success"]
     )
@@ -17,6 +17,7 @@ def write_report(path, target, samples, loss_rate, average_text):
 
         rows.append(f"<tr><td>{number}</td><td>{status}</td><td>{chart}</td></tr>")
 
+    assessment_html = f"<p>{escape(assessment)}</p>" if assessment else ""
     table_rows = "\n".join(rows)
     html = f"""<!doctype html>
 <html lang="zh-CN">
@@ -34,6 +35,7 @@ def write_report(path, target, samples, loss_rate, average_text):
 <body>
 <h1>网络测试报告</h1>
 <p>目标 {escape(str(target))} · 丢包率 {loss_rate:.1f}% · 平均延迟 {escape(average_text)}</p>
+{assessment_html}
 <table>
 <thead><tr><th>序号</th><th>探测状态</th><th>往返延迟</th></tr></thead>
 <tbody>{table_rows}</tbody>
