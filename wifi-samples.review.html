@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi 实测复盘 · 双位置对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#132b40;font:16px/1.6 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1150px;margin:auto;padding:26px 24px}header,.flex,nav,.stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,.flex{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:clamp(24px,3.3vw,36px);letter-spacing:-1px}h2{font-size:18px}
+small,.sub{color:#506579;font-size:14px}section{background:white;border:1px solid #dbe3ea;border-radius:14px;padding:20px;margin-top:16px}
+.stats{background:#102e45;color:white;justify-content:space-around;padding:19px;border:0}.stats small{color:#b8d7e7}.stats b{display:block;font-size:26px}
+.grid{display:grid;grid-template-columns:1.7fr 1fr;gap:16px}button{font:inherit;cursor:pointer;color:#15455a;background:#f1f5f8;border:1px solid #d6e1e6;padding:5px 13px;border-radius:7px}
+button[aria-pressed=true]{background:#006d68;color:white}nav{gap:6px;margin:15px 0}input{accent-color:#007c75;vertical-align:middle;width:140px}
+#plot{display:flex;align-items:end;position:relative;height:188px;margin:26px 0 4px;background:repeating-linear-gradient(to top,#e4edf1 0 1px,transparent 1px 25%)}
+.bar{flex:1;background:#11847b;margin-right:1px;min-width:0;min-height:2px}.bar:hover{background:#16324b}.hot{background:#cc531e}
+#limit{position:absolute;left:0;right:0;border-top:2px dashed #ab461a;pointer-events:none}
+#limit span{position:absolute;right:0;bottom:2px;background:#fff9ef;font-size:12px;color:#983806}
+#detail{min-height:26px;font-weight:bold}.ok{color:#006d68}.bad{color:#b23f12}table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{padding:8px 3px;border-bottom:1px solid #e3eaed}td:first-child,th:first-child{text-align:left}
+th{color:#51687a}tr.selected{background:#e9f5f2}#insight{margin-top:7px}.hint{margin-top:12px;font-size:14px;color:#53687b}summary{cursor:pointer;color:#046e67}details{margin-top:12px}#events{overflow-wrap:anywhere}output{font-weight:bold;color:#006d68}
+@media(max-width:840px){.grid{display:block}.stats div{width:43%}main{padding:14px}section{padding:14px}}
+.flagged{outline:2px solid #6545b7;outline-offset:1px}
+.marker{background:#6545b7;width:10px;height:10px;display:inline-block;margin-right:6px}
+#case{padding:12px 15px;background:#f3f0fc;border-left:4px solid #6545b7;margin-top:12px}
+#choices{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+#choices button[aria-pressed=true]{background:#5134a0}
+#counts{font-weight:600;color:#5134a0}
+</style>
+<main>
+<header><div><p class="sub">通信测试实践　 /　V4.0　 /　离线异常检测</p><h1>整轮达标，哪些瞬时波动仍值得复查？</h1></div>
+<button id="reset">恢复实验阈值</button></header>
+<section class="stats" id="stats"></section>
+<section class="flex"><label>每轮 P95 上限　<input id="threshold" type="range" min="0" max="50" value="20"> <output id="value"></output></label>
+<span class="sub" id="mode"></span></section>
+<div class="grid">
+<section><div class="flex"><h2>逐次往返时延</h2><small>纵轴单位 ms · 横轴为探测序号</small></div>
+<nav id="tabs" aria-label="选择测试轮次"></nav>
+<p id="detail" aria-live="polite"></p>
+<div id="plot"></div>
+<div class="flex sub"><span>第 1 次</span><span>第 50 次</span><span>第 100 次</span></div>
+<p class="hint" id="caption"></p>
+<details><summary>查看超限和未回包的序号</summary><p id="events"></p></details></section>
+<section><h2>逐轮判定</h2><p class="sub">时延单位 ms · 丢包率上限 1%</p>
+<table><thead><tr><th>轮次</th><th>均值</th><th>P95</th><th>丢包</th><th>结果</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="hint">P95 取成功回包按时延升序排列后第 ⌈0.95 × 回包数⌉ 项。两项均达标才通过。</p></section>
+</div>
+<section>
+<div class="flex"><h2><span class="marker"></span>近邻异常检测</h2><span id="counts"></span></div>
+<p id="compare" class="hint"></p>
+<div id="choices" aria-label="选择候选样本"></div>
+<div id="case" aria-live="polite"></div>
+<details><summary>查看计算方法与局限</summary>
+<p>用本次 RTT 和较前一次的正向增量作为两个特征。每轮单独留出，其他五轮作参照。分数为到第 10 个近邻的曼哈顿距离。参照样本去掉自身后计算分数，取第 99 百分位为界，严格超出时标记。首个样本和相邻任一探测未回包的样本对不参与评分。</p>
+<p>紫框表示模型候选，橙色表示当前阈值下的逐次超限或未回包。上方滑块只改变阈值判定。候选需要结合无线指标和日志复核，缺少独立故障标签，无法据此计算真实准确率。</p></details></section>
+<section><h2>复测后，位置差异是否一致？</h2><p id="insight"></p>
+<p class="hint">轮次按 A1、B1、A2、B2、A3、B3 交替采集。信号强度、接入点切换及后台负载需要额外记录，单靠网关时延无法确定异常原因。</p></section>
+</main>
+<script>
+const data={"A1": {"loss": 0.0, "avg": 9.52, "median": 7.0, "p95": 26, "peak": 44, "values": [11, 28, 11, 7, 11, 20, 28, 7, 14, 7, 14, 6, 8, 17, 13, 11, 24, 13, 6, 11, 12, 20, 10, 17, 14, 26, 13, 7, 7, 14, 12, 8, 11, 10, 11, 29, 8, 12, 10, 5, 13, 4, 4, 5, 6, 3, 5, 5, 7, 9, 4, 5, 6, 4, 6, 4, 5, 5, 4, 8, 6, 5, 6, 5, 4, 4, 5, 9, 4, 13, 4, 5, 3, 3, 5, 5, 3, 5, 4, 3, 3, 12, 4, 4, 7, 5, 4, 5, 7, 8, 4, 5, 41, 10, 16, 44, 4, 25, 3, 5]}, "B1": {"loss": 0.0, "avg": 7, "median": 5.0, "p95": 18, "peak": 43, "values": [7, 5, 3, 7, 7, 6, 7, 10, 17, 5, 4, 6, 5, 6, 8, 43, 7, 4, 4, 5, 7, 4, 4, 9, 15, 8, 5, 24, 7, 6, 5, 20, 5, 6, 4, 7, 17, 26, 5, 3, 4, 7, 8, 3, 5, 4, 6, 4, 9, 6, 7, 10, 5, 3, 4, 5, 3, 2, 5, 3, 2, 5, 5, 6, 4, 6, 3, 3, 5, 4, 5, 3, 4, 3, 7, 12, 8, 14, 18, 6, 7, 8, 4, 4, 5, 6, 6, 5, 4, 6, 5, 8, 8, 4, 4, 6, 3, 18, 4, 6]}, "A2": {"loss": 0.0, "avg": 5.03, "median": 5.0, "p95": 7, "peak": 18, "values": [7, 4, 5, 9, 4, 4, 5, 4, 3, 4, 5, 4, 3, 5, 5, 4, 3, 5, 5, 4, 5, 4, 14, 7, 5, 4, 5, 6, 4, 18, 5, 4, 4, 4, 5, 6, 6, 7, 4, 4, 4, 6, 6, 4, 3, 5, 5, 6, 4, 5, 3, 4, 4, 4, 6, 6, 6, 5, 7, 5, 5, 3, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 8, 5, 5, 4, 5, 6, 9, 5, 5, 4, 5, 4, 4, 4, 3, 5, 4, 5, 5, 5, 5, 5, 4, 4, 5, 5, 5, 5]}, "B2": {"loss": 0.0, "avg": 5.05, "median": 4.0, "p95": 9, "peak": 44, "values": [5, 4, 4, 4, 4, 3, 9, 6, 9, 10, 4, 4, 4, 5, 4, 10, 3, 5, 7, 3, 6, 3, 3, 4, 3, 4, 3, 3, 4, 3, 4, 7, 3, 7, 6, 12, 4, 6, 4, 4, 3, 5, 5, 44, 6, 3, 7, 3, 4, 5, 4, 5, 2, 3, 6, 3, 4, 3, 5, 5, 4, 3, 3, 7, 2, 6, 4, 9, 4, 3, 5, 7, 4, 3, 3, 4, 4, 3, 4, 7, 5, 3, 3, 5, 4, 4, 4, 5, 5, 5, 6, 6, 7, 5, 5, 5, 4, 3, 3, 4]}, "A3": {"loss": 0.0, "avg": 4.66, "median": 4.0, "p95": 8, "peak": 12, "values": [4, 12, 5, 7, 6, 3, 4, 4, 11, 3, 5, 6, 3, 5, 7, 4, 3, 4, 5, 4, 6, 3, 4, 4, 8, 9, 6, 5, 6, 6, 6, 5, 3, 3, 4, 5, 5, 8, 3, 5, 4, 3, 4, 2, 2, 3, 2, 4, 5, 5, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 6, 4, 4, 5, 5, 4, 4, 3, 5, 3, 4, 4, 6, 4, 4, 5, 5, 6, 5, 3, 4, 4, 9, 3, 5, 5, 5, 5, 3, 5, 4, 5, 7, 5, 5, 4, 4, 5, 5, 4]}, "B3": {"loss": 0.0, "avg": 5.49, "median": 5.0, "p95": 10, "peak": 36, "values": [6, 5, 4, 4, 4, 4, 6, 11, 7, 4, 4, 8, 3, 4, 4, 10, 4, 4, 6, 4, 7, 6, 6, 8, 13, 4, 5, 4, 3, 4, 4, 4, 3, 4, 5, 8, 4, 4, 6, 6, 3, 3, 4, 3, 4, 5, 4, 3, 5, 7, 5, 6, 5, 6, 5, 4, 4, 4, 9, 36, 7, 3, 5, 4, 3, 5, 3, 3, 3, 6, 11, 5, 4, 4, 8, 10, 9, 5, 6, 6, 8, 5, 5, 5, 8, 3, 4, 7, 3, 5, 3, 3, 4, 4, 10, 5, 4, 5, 6, 3]}, "novelty": {"A1": {"reference": 495, "eligible": 99, "cutoff": 15, "events": [{"probe": 2, "rtt": 28, "rise": 17, "score": 23}, {"probe": 7, "rtt": 28, "rise": 8, "score": 16}, {"probe": 17, "rtt": 24, "rise": 13, "score": 16}, {"probe": 26, "rtt": 26, "rise": 12, "score": 17}, {"probe": 36, "rtt": 29, "rise": 18, "score": 25}, {"probe": 93, "rtt": 41, "rise": 36, "score": 53}, {"probe": 96, "rtt": 44, "rise": 28, "score": 48}, {"probe": 98, "rtt": 25, "rise": 21, "score": 24}]}, "B1": {"reference": 495, "eligible": 99, "cutoff": 21, "events": [{"probe": 16, "rtt": 43, "rise": 35, "score": 42}]}, "A2": {"reference": 495, "eligible": 99, "cutoff": 26, "events": []}, "B2": {"reference": 495, "eligible": 99, "cutoff": 16, "events": [{"probe": 44, "rtt": 44, "rise": 39, "score": 46}]}, "A3": {"reference": 495, "eligible": 99, "cutoff": 26, "events": []}, "B3": {"reference": 495, "eligible": 99, "cutoff": 16, "events": [{"probe": 60, "rtt": 36, "rise": 27, "score": 26}]}}, "total": {"loss": 0.0, "avg": 6.125, "median": 5.0, "p95": 14, "peak": 44}};
+const labels=['A1','B1','A2','B2','A3','B3'];
+const get=id=>document.getElementById(id);
+const fmt=(v,n=0)=>v===null?'—':v.toFixed(n);
+let selected='B3';
+let focused=0;
+function renderCases(max){
+  const models=Object.values(data.novelty);
+  const events=models.flatMap(model=>model.events);
+  const eligible=models.reduce((sum,m)=>sum+(m.cutoff===null?0:m.eligible),0);
+  const above=labels.flatMap(k=>data[k].values).filter(v=>v!==null && v>max).length;
+  const overlap=events.filter(e=>e.rtt>max).length;
+  get('counts').textContent='已评分 '+eligible+' 对相邻样本　·　候选 '+events.length+' 个';
+  get('compare').textContent='六轮中，单次 RTT 超过 '+max+' ms 的有 '+above+' 次，其中 '+overlap+' 次也被近邻模型标记。点击下方序号可定位原始记录。';
+  const choices=get('choices');
+  choices.replaceChildren();
+  const model=data.novelty[selected];
+  for(const label of labels){
+    for(const event of data.novelty[label].events){
+      const button=document.createElement('button');
+      button.textContent=label+' #'+event.probe;
+      button.setAttribute('aria-pressed',label===selected && event.probe===focused);
+      button.onclick=()=>{selected=label;focused=event.probe;render()};
+      choices.append(button);
+    }
+  }
+  const event=model.events.find(e=>e.probe===focused);
+  const prefix=selected+'　';
+  if(model.cutoff===null){
+    get('case').textContent=prefix+'参照样本少于 100 对，暂停评分。';
+  }else if(event){
+    const previous=data[selected].values[event.probe-2];
+    get('case').textContent=prefix+'第 '+event.probe+' 次　'+previous+' → '+event.rtt+' ms。近邻距离 '+event.score+'，超过本轮参照界限 '+model.cutoff+'（参照 '+model.reference+' 对）。';
+  }else{
+    get('case').textContent=prefix+'本轮可评分 '+model.eligible+' 对，候选 '+model.events.length+' 个。参照界限 '+model.cutoff+'。';
+  }
+}
+function render(){
+  const max=Number(get('threshold').value);
+  const candidates=data.novelty[selected].events;
+  if(!candidates.some(e=>e.probe===focused)) focused=candidates[0]?.probe||0;
+  renderCases(max);
+  const pass=r=>r.loss<=1 && r.p95!==null && r.p95<=max;
+  const passed=labels.filter(label=>pass(data[label])).length;
+  get('value').textContent=max+' ms';
+  get('mode').textContent=(max===20?'原实验判定':'模拟判定 · 原始样本保持不变')+'　|　每轮 100 次';
+  const items=[['总探测次数','600'],['平均 RTT',fmt(data.total.avg,3)+' ms'],['合并 P95',fmt(data.total.p95)+' ms'],['丢包率',fmt(data.total.loss,2)+'%'],['通过轮次',passed+' / 6']];
+  get('stats').innerHTML=items.map(([title,v])=>'<div><small>'+title+'</small><b>'+v+'</b></div>').join('');
+  get('rows').innerHTML=labels.map(label=>{
+    const r=data[label];
+    return '<tr class="'+(label===selected?'selected':'')+'"><td>'+label+'</td><td>'+fmt(r.avg,2)+'</td><td>'+fmt(r.p95)+'</td><td>'+r.loss+'%</td><td class="'+(pass(r)?'ok">通过':'bad">失败')+'</td></tr>';
+  }).join('');
+  for(const button of get('tabs').children)button.setAttribute('aria-pressed',button.textContent===selected);
+  const r=data[selected];
+  const scale=Math.max(50,...labels.map(k=>data[k].peak||0));
+  const plot=get('plot');
+  plot.replaceChildren();
+  const events=[];
+  const normal=selected+'　P95 '+fmt(r.p95)+' ms　·　峰值 '+fmt(r.peak)+' ms';
+  get('detail').textContent=normal;
+  r.values.forEach((v,i)=>{
+    const bar=document.createElement('div');
+    const text='第 '+(i+1)+' 次　'+(v===null?'未回包':v+' ms');
+    bar.className='bar';
+    if(candidates.some(e=>e.probe===i+1))bar.classList.add('flagged');
+    if(focused===i+1)bar.style.background='#6545b7';
+    if(v===null||v>max){bar.classList.add('hot');events.push(text)}
+    bar.style.height=(v===null?1:100*v/scale)+'%';
+    bar.title=text;
+    bar.onmouseenter=()=>get('detail').textContent=text;
+    plot.append(bar);
+  });
+  plot.onmouseleave=()=>get('detail').textContent=normal;
+  const line=document.createElement('div');
+  line.id='limit';
+  line.style.bottom=(100*max/scale)+'%';
+  line.innerHTML='<span>'+max+' ms</span>';
+  plot.append(line);
+  get('caption').textContent='纵轴 0–'+scale+' ms。橙色标出 '+r.values.filter(v=>v!==null&&v>max).length+' 次超限和 '+r.loss+' 次未回包。悬停查看明细。';
+  get('events').textContent=events.join('，')||'本轮没有超限或未回包。';
+  const delta=[1,2,3].map(i=>{
+    const a=data['A'+i].p95,b=data['B'+i].p95;
+    return a===null||b===null?null:b-a;
+  });
+  const same=delta.every(v=>v>0)||delta.every(v=>v<0);
+  get('insight').textContent='每组 B 点减 A 点的 P95 差值依次为 '+delta.map(v=>v===null?'缺失':(v>0?'+':'')+v+' ms').join('、')+'。'+
+    (delta.includes(null)?'有轮次缺少有效时延，无法完成三组比较。':same?'三次差值方向一致，可在其他时段继续验证。':'三次比较未显示某个位置的 P95 持续更低。');
+}
+for(const label of labels){
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.onclick=()=>{selected=label;render()};
+  get('tabs').append(button);
+}
+get('threshold').oninput=render;
+get('reset').onclick=()=>{get('threshold').value=20;selected='B3';focused=0;render()};
+render();
+</script></html>

@@ -5,6 +5,7 @@ import sys
 from ipaddress import IPv4Address
 from pathlib import Path
 from statistics import median
+from review import build, from_archive
 
 ROOT = Path(__file__).resolve().parent
 LABELS = ["A1", "B1", "A2", "B2", "A3", "B3"]
@@ -64,6 +65,11 @@ def main():
         print(f"已汇总 {len(rows)}/6 轮，报告保存在 {report}")
         if rows[-1]["received"] == 0 and len(rows) < 6:
             print("本轮零回包，请先确认网关地址及 ICMP 响应情况。可按 Ctrl+C 暂停。")
+
+
+    review = folder / "review.html"
+    build(from_archive(folder), review)
+    print(f"交互复盘已生成 {review}")
 
 
 if __name__ == "__main__":

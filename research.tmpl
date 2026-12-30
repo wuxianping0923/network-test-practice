@@ -1,0 +1,86 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Wi-Fi 时延研究 · 现场答辩</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c2333;color:#102d42;font:1.55cqw/1.55 "Microsoft YaHei",sans-serif}main{container-type:inline-size;width:min(100vw,177.77vh);margin:auto;position:absolute;inset:0;height:fit-content}section{position:relative;display:none;background:#f6f8f7;width:100%;height:56.25cqw;padding:3.3cqw 5cqw;font-size:1.58cqw}section.on{display:block}
+h1{font-size:3.55cqw;line-height:1.25;margin:1.7cqw 0 1cqw;letter-spacing:-.1cqw}header,footer,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:1cqw}
+header,footer{font-size:1.23cqw;letter-spacing:.1cqw;color:#407078;font-weight:bold}footer{position:absolute;bottom:2.7cqw;left:5cqw;right:5cqw;border-top:1px solid #bdcfcd;padding-top:1cqw}
+p{margin:.8cqw 0 1.6cqw}b{color:#007f77}.dark{background:#102d42;color:white}.dark header,.dark footer,.dark b{color:#75e1ca}.dark h1{font-size:4.35cqw;margin-top:4cqw}
+em{font:700 4.35cqw/1.2 Arial;color:#76e6ce;display:block}.dark .row{margin-top:3cqw;justify-content:start;gap:7cqw}small{font-size:1.28cqw;color:#50677a}
+nav{position:absolute;bottom:2.2cqw;right:5cqw;z-index:2}button,select{font:inherit;font-size:1.35cqw;border:1px solid #8daead;border-radius:.5cqw;padding:.35cqw 1.1cqw;background:white;color:#102d42;cursor:pointer}
+button:hover,button.active{background:#007f77;color:white}table{width:100%;border-collapse:collapse;text-align:right;font:1.6cqw/1.6 "Microsoft YaHei"}th,td{padding:.6cqw .9cqw;border-bottom:1px solid #cbd8db}th{font-size:1.35cqw;background:#e3edeb}td:first-child,th:first-child{text-align:left}
+.box{background:#e2efed;color:#104c51;padding:1.1cqw 1.6cqw;margin:1.3cqw 0;border-left:.4cqw solid #007f77}.bars{display:flex;align-items:end;gap:.14cqw;height:16cqw;background:linear-gradient(#dce6e6 1px,transparent 1px) 0 0/100% 25%;border-bottom:1px solid #9fb6c1;margin:.9cqw 0}
+.bars i{flex:1;background:#00887c;min-height:2px;cursor:pointer}.bars i.hot{background:#d4552c}.bars i.focus{background:#14293f;outline:2px solid #14293f}
+.strip{display:flex;gap:.2cqw;margin:.65cqw 0 1.35cqw}.strip i{flex:1;height:1.6cqw;background:#bfd2d5}.strip i.h{background:#d4552c}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:3cqw;margin-top:2cqw}.grid div{padding:1.1cqw 0;border-top:.25cqw solid #00887c}.grid b{font-size:2cqw}
+@page{size:1280px 720px;margin:0}@media print{main{position:static;width:1280px}section{display:block;break-after:page}section:last-of-type{break-after:auto}nav{display:none}*{print-color-adjust:exact}}
+</style><main>
+<section class="dark on"><header>无线通信工程　/　科研创新项目答辩<span>01　研究问题</span></header>
+<h1>零丢包的 Wi-Fi，<br>为何仍需关注高时延？</h1>
+<p>基于网关往返时延与无线链路快照的测量、异常筛查及连续性检验</p>
+<div class="row"><div><em>300 / 300</em>本次现场回包</div><div><em>138</em>超过 20 ms 的回包</div><div><em>565 ms</em>最高往返时延</div></div>
+<footer>Python　/　ICMP Echo　/　802.11ax　　 · 　　历史 600 次与本次 300 次分批分析</footer></section>
+<section><header>01　/　测量设计<span>02　现场复测</span></header>
+<h1>连续三轮，最慢的那部分回包有多慢？</h1>
+<p>Windows 电脑 → 当前 Wi-Fi 默认网关。先读无线参数，再发送 ICMP 请求，每轮 100 次。</p>
+<table><thead><tr><th>轮次</th><th>RSSI（dBm）</th><th>中位数</th><th>P95</th><th>峰值</th><th>超过 20 ms</th><th>丢包</th></tr></thead>
+<tbody id="summary"></tbody></table>
+<div class="box">三轮中位数都低于 20 ms，但 P95 达到 179–233 ms。只看典型水平，会低估慢回包的影响。</div>
+<p>本次均为 5 GHz、信道 157、802.11ax。每轮只观察到一个接入点，编号仅在该轮有效。</p>
+<small>时延单位为 ms。P95 取从小到大第 95 个值。20 ms 沿用项目的实验上限，并非行业标准。</small>
+<footer>采样间隔不固定　 ·　 RTT 取自 Ping 接口，不含启动采集进程的耗时</footer></section>
+<section><header>02　/　逐次回放<span>03　实测数据</span></header>
+<h1>把时延尖峰定位到一次具体测量</h1>
+<div class="row"><span>纵轴 0–600 ms　·　橙色超过 20 ms　·　深色为选中样本</span><div><select id="round" aria-label="轮次"><option>R3</option><option>R2</option><option>R1</option></select> <button id="peak">定位峰值</button></div></div>
+<div id="plot" class="bars"></div><div class="row"><small>第 1 次</small><small>横轴为探测序号 · 点选任意柱查看原始读数</small><small>第 100 次</small></div>
+<div class="box" id="detail"></div>
+<p>RSSI 是发包前的信号快照。它没有记录信道占用、重传或排队情况，无法单独解释时延尖峰。</p>
+<footer>相对时间以本轮第一条无线快照为零点　 ·　 全程离线回放</footer></section>
+<section><header>03　/　连续性检验<span>04　原始序列与随机排列对照</span></header>
+<h1>慢回包是否倾向于连续出现？</h1>
+<div class="row">固定每轮超限总数，计算随机排列下出现至少同样长连续段的概率。<div id="limits"></div></div>
+<div id="runs"></div>
+<div class="box" id="comment"></div>
+<small>橙色表示严格超过上限。p 为单轮精确尾概率，校正值按同一上限下的九轮做 Holm 校正。<br>20 ms 是原始上限，其余仅做敏感性演示。连续次数不等于持续秒数。</small>
+<footer>零假设　 ·　 给定超限次数，所有超限位置组合等可能</footer></section>
+<section><header>04　/　算法对照<span>05　跨批次复核</span></header>
+<h1>近邻模型找到了哪些不同的样本？</h1>
+<p>冻结历史六轮的 594 对相邻回包作为参照。新数据每轮首条缺少前值，双方统一比较 297 对。</p>
+<table><thead><tr><th>轮次</th><th>固定规则 &gt; 20 ms</th><th>近邻候选</th><th>共同标记</th><th>仅固定规则</th><th>仅近邻</th></tr></thead><tbody id="cross"></tbody></table>
+<div class="box">近邻标记了 109 对，全部落在固定规则标记的 136 对内。本批次未发现额外候选。</div>
+<p>特征为本次 RTT 和相对前次的正向增量。使用第 10 近邻的曼哈顿距离，参照集排除自身后取 P99，分数严格超过 16 才标记。</p>
+<footer>缺少故障真值标签　 ·　 不能把候选数当作准确率或证明模型更优</footer></section>
+<section><header>05　/　研究边界<span>06　结论与下一步</span></header>
+<h1>能复现高时延，还需要验证原因</h1>
+<div class="grid">
+<div><b>观察　/　零丢包与高时延并存</b><p>300 次请求中 46% 超过 20 ms。R3 第 9 次达到 565 ms。结论仅适用于本次主机到网关的路径。</p></div>
+<div><b>方法　/　保留顺序与原始读数</b><p>从整轮 P95 回到单次采样，结合无线快照和连续段检验，区分“出现过连续超限”和“超出随机预期”。</p></div>
+<div><b>局限　/　跨批次条件不同</b><p>历史六轮没有同步无线参数。新的三轮属于同一时段复测，不能证明位置、信道或信号强度造成差异。</p></div>
+<div><b>下一步　/　设计有线对照</b><p>固定接入点与本地有线服务端，交替测量空闲和可控负载，记录重传、吞吐量及有线基线，跨时段复测。</p></div>
+</div><footer>复现　 ·　 python research.py　　　验证　 ·　 python -m unittest discover -v</footer></section>
+<nav><button id="prev">←</button><button id="page">1 / 6</button><button id="next">→</button></nav></main><script>
+const D=__DATA__, el=id=>document.getElementById(id), sections=[...document.querySelectorAll('section')];
+let index=0;
+function go(n){index=Math.max(0,Math.min(n,sections.length-1));sections.forEach((s,i)=>s.classList.toggle('on',i===index));el('page').textContent=(index+1)+' / 6'}
+el('prev').onclick=()=>go(index-1);el('next').onclick=()=>go(index+1);el('page').onclick=()=>go(0);
+onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(index+(['ArrowRight','PageDown'].includes(e.key)?1:-1))}};
+function row(id,items){el(id).insertAdjacentHTML('beforeend','<tr>'+items.map(x=>'<td>'+x+'</td>').join('')+'</tr>')}
+for(const r of D.results[20].slice(-3)){
+ const k=r.label,s=D.radio[k].map(x=>x[1]),ev=D.model[k].events;
+ row('summary',[k,Math.min(...s)+' 至 '+Math.max(...s),r.median,'<b>'+r.p95+'</b>',r.peak,r.hits,r.loss+'%']);
+ const n=D.groups[k].slice(1).filter(x=>x>20).length,common=ev.filter(e=>e.rtt>20).length;
+ row('cross',[k,n,ev.length,common,n-common,ev.length-common])
+}
+function draw(i){
+ const k=el('round').value,v=D.groups[k];if(i===undefined)i=v.indexOf(Math.max(...v));
+ el('plot').innerHTML=v.map((x,j)=>'<i title="#'+(j+1)+' · '+x+' ms" class="'+(i===j?'focus':x>20?'hot':'')+'" style="height:'+x/6+'%"></i>').join('');
+ const [t,s,x]=D.radio[k][i];el('detail').textContent=k+'　#'+(i+1)+'　　 相对时间 '+(t/1000).toFixed(3)+' s　　 RSSI '+s+' dBm　　 RTT '+x+' ms　　 '+(D.model[k].events.some(e=>e.probe===i+1)?'近邻候选':i?'未标记':'无前值');
+}
+el('plot').onclick=e=>{if(e.target.tagName==='I')draw([...el('plot').children].indexOf(e.target))};
+el('round').onchange=el('peak').onclick=()=>draw();draw();
+function runs(t){
+ el('limits').innerHTML=[20,50,100,150].map(x=>'<button class="'+(x===t?'active':'')+'" onclick="runs('+x+')">'+x+' ms</button>').join(' ');
+ const rows=D.results[t].slice(-3);
+ el('runs').innerHTML=rows.map(r=>'<div style="margin-top:1.15cqw"><b>'+r.label+'</b>　　 超限 '+r.hits+' 次　　 最长连续 '+r.longest+' 次　　 p = '+r.p.toFixed(3)+'　　 校正后 '+r.adjusted.toFixed(3)+'</div><div class="strip">'+D.groups[r.label].map((v,i)=>'<i title="#'+(i+1)+' · '+v+' ms" class="'+(v>t?'h':'')+'"></i>').join('')+'</div>').join('');
+ el('comment').textContent='在 '+t+' ms 上限下，最长连续 '+Math.max(...rows.map(r=>r.longest))+' 次。校正后均未达到 0.05，证据不足以认定超限发生聚集。';
+}
+runs(20);
+</script></html>
